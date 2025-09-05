@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>人际网络图</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            background-color: #f5f5f5;
+        }
+        
+        .input-section {
+            width: 30%;
+            padding: 20px;
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-right: 20px;
+        }
+        
+        .visualization-section {
+            width: 70%;
+            padding: 20px;
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+        
+        input[type="text"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        
+        button {
+            background-color: #90EE90; /* 浅绿色 */
+            color: #333; /* 深色文字 */
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-top: 10px;
+            transition: background-color 0.3s;
+        }
+        
+        button:hover {
+            background-color: #76D476; /* 稍深的浅绿色 */
+        }
+        
+        #network-graph {
+            width: 100%;
+            height: 600px;
+            border: 1px solid #eee;
+            border-radius: 5px;
+        }
+        
+        .interest-inputs {
+            margin-top: 10px;
+        }
+        
+        .interest-input {
+            margin-bottom: 10px;
+        }
+        
+        #add-interest {
+            background-color: #A0E6A0; /* 浅绿色变体 */
+            margin-right: 10px;
+        }
+        
+        #add-interest:hover {
+            background-color: #8CD48C; /* 稍深的浅绿色变体 */
+        }
+        
+        .button-group {
+            display: flex;
+        }
+        
+        .tooltip {
+            position: absolute;
+            padding: 8px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            border-radius: 4px;
+            pointer-events: none;
+            font-size: 14px;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+    <div class="input-section">
+        <h1>人际网络图</h1>
+        <div class="form-group">
+            <label for="class">班级:</label>
+            <input type="text" id="class" placeholder="请输入班级名称">
+        </div>
+        <div class="form-group">
+            <label for="name">姓名:</label>
+            <input type="text" id="name" placeholder="请输入你的姓名">
+        </div>
+        <div class="form-group">
+            <label>兴趣爱好:</label>
+            <div class="interest-inputs" id="interest-inputs">
+                <div class="interest-input">
+                    <input type="text" class="interest" placeholder="兴趣爱好1">
+                </div>
+                <div class="interest-input">
+                    <input type="text" class="interest" placeholder="兴趣爱好2">
+                </div>
+                <div class="interest-input">
+                    <input type="text" class="interest" placeholder="兴趣爱好3">
+                </div>
+            </div>
+            <div class="button-group">
+                <button id="add-interest">添加兴趣</button>
+                <button id="remove-interest">移除兴趣</button>
+            </div>
+        </div>
+        <button id="submit">提交信息</button>
+    </div>
+    
+    <div class="visualization-section">
+        <h1>班级兴趣关联网络</h1>
+        <button id="visualize">生成网络图</button>
+        <svg id="network-graph"></svg>
+    </div>
+
+    <div class="tooltip" id="tooltip" style="opacity: 0;"></div>
+
+    <script>
+        // 存储所有用户数据的数组
+        let allUsers = [];
+        
+        // 从本地存储加载数据
+        if (localStorage.getItem('networkGraphData')) {
+            allUsers = JSON.parse(localStorage.getItem('networkGraphData'));
+        }
+        
+        // 添加兴趣输入框
+        document.getElementById('add-interest').addEventListener('click', function() {
+            const interestInputs = document.getElementById('interest-inputs');
+            const count = interestInputs.children.length;
+            if (count < 5) {
+                const newInput = document.createElement('div');
+                newInput.className = 'interest-input';
+                newInput.innerHTML = `<input type="text" class="interest" placeholder="兴趣爱好${count + 1}">`;
+                interestInputs.appendChild(newInput);
+            } else {
+                alert('最多只能添加5个兴趣爱好');
+            }
+        });
+        
+        // 移除兴趣输入框
+        document.getElementById('remove-interest').addEventListener('click', function() {
+            const interestInputs = document.getElementById('interest-inputs');
+            if (interestInputs.children.length > 1) {
+                interestInputs.removeChild(interestInputs.lastChild);
+            }
+        });
+        
+        // 提交信息
+        document.getElementById('submit').addEventListener('click', function() {
+            const className = document.getElementById('class').value.trim();
+            const name = document.getElementById('name').value.trim();
+            const interestElements = document.getElementsByClassName('interest');
+            
+            if (!className || !name) {
+                alert('请填写班级和姓名');
+                return;
+            }
+            
+            let interests = [];
+            for (let i = 0; i < interestElements.length; i++) {
+                const interest = interestElements[i].value.trim();
+                if (interest) {
+                    interests.push(interest);
+                }
+            }
+            
+            if (interests.length === 0) {
+                alert('请至少填写一个兴趣爱好');
+                return;
+            }
+            
+            // 检查是否已存在相同班级和姓名的用户
+            const existingUserIndex = allUsers.findIndex(user => 
+                user.class === className && user.name === name);
+            
+            if (existingUserIndex !== -1) {
+                // 更新现有用户
+                allUsers[existingUserIndex].interests = interests;
+            } else {
+                // 添加新用户
+                allUsers.push({
+                    class: className,
+                    name: name,
+                    interests: interests
+                });
+            }
+            
+            // 保存到本地存储
+            localStorage.setItem('networkGraphData', JSON.stringify(allUsers));
+            
+            alert('信息提交成功！');
+        });
+        
+        // 颜色映射函数
+        function getLinkColor(value) {
+            const colors = ['#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b'];
+            return colors[value - 1] || '#1f77b4';
+        }
+        
+        // 生成网络图
+        document.getElementById('visualize').addEventListener('click', function() {
+            const svg = d3.select("#network-graph");
+            svg.selectAll("*").remove(); // 清除现有内容
+            
+            if (allUsers.length === 0) {
+                svg.append("text")
+                    .attr("x", "50%")
+                    .attr("y", "50%")
+                    .attr("text-anchor", "middle")
+                    .text("暂无数据，请先提交信息");
+                return;
+            }
+            
+            // 获取当前班级的用户
+            const currentClass = document.getElementById('class').value.trim();
+            const classUsers = currentClass ? 
+                allUsers.filter(user => user.class === currentClass) : 
+                allUsers;
+                
+            if (classUsers.length === 0) {
+                svg.append("text")
+                    .attr("x", "50%")
+                    .attr("y", "50%")
+                    .attr("text-anchor", "middle")
+                    .text("该班级暂无数据，请先提交信息");
+                return;
+            }
+            
+            // 计算节点和边
+            const nodes = classUsers.map(user => ({ id: user.name }));
+            
+            const links = [];
+            const linkDetails = {}; // 存储连线详细信息
+            
+            for (let i = 0; i < classUsers.length; i++) {
+                for (let j = i + 1; j < classUsers.length; j++) {
+                    const user1 = classUsers[i];
+                    const user2 = classUsers[j];
+                    
+                    // 计算兴趣相似度（共同兴趣的数量）
+                    const commonInterests = user1.interests.filter(interest => 
+                        user2.interests.includes(interest));
+                    const similarity = commonInterests.length;
+                    
+                    if (similarity > 0) {
+                        const linkKey = `${user1.name}-${user2.name}`;
+                        links.push({
+                            source: user1.name,
+                            target: user2.name,
+                            value: similarity
+                        });
+                        linkDetails[linkKey] = {
+                            interests: commonInterests,
+                            user1: user1.name,
+                            user2: user2.name
+                        };
+                    }
+                }
+            }
+            
+            // 创建力导向图
+            const width = document.getElementById('network-graph').clientWidth;
+            const height = document.getElementById('network-graph').clientHeight;
+            
+            const simulation = d3.forceSimulation(nodes)
+                .force("link", d3.forceLink(links).id(d => d.id).distance(100))
+                .force("charge", d3.forceManyBody().strength(-300))
+                .force("center", d3.forceCenter(width / 2, height / 2));
+            
+            // 创建工具提示
+            const tooltip = d3.select("#tooltip");
+            
+            // 绘制边
+            const link = svg.append("g")
+                .selectAll("line")
+                .data(links)
+                .enter().append("line")
+                .attr("stroke-width", d => d.value * 2)
+                .attr("stroke", d => getLinkColor(d.value))
+                .attr("stroke-opacity", 0.6)
+                .on("mouseover", function(event, d) {
+                    const linkKey = `${d.source.id || d.source}-${d.target.id || d.target}`;
+                    const details = linkDetails[linkKey];
+                    if (details) {
+                        tooltip.transition()
+                            .duration(200)
+                            .style("opacity", .9);
+                        tooltip.html(`<strong>${details.user1} ↔ ${details.user2}</strong><br>
+                                     <strong>共同兴趣(${details.interests.length}个):</strong><br>
+                                     ${details.interests.join(", ")}`)
+                            .style("left", (event.pageX + 10) + "px")
+                            .style("top", (event.pageY - 28) + "px");
+                    }
+                })
+                .on("mouseout", function() {
+                    tooltip.transition()
+                        .duration(500)
+                        .style("opacity", 0);
+                });
+            
+            // 绘制节点
+            const node = svg.append("g")
+                .selectAll("circle")
+                .data(nodes)
+                .enter().append("g")
+                .call(d3.drag()
+                    .on("start", dragstarted)
+                    .on("drag", dragged)
+                    .on("end", dragended));
+            
+            node.append("circle")
+                .attr("r", 20)
+                .attr("fill", "#4CAF50");
+            
+            node.append("text")
+                .attr("dy", 4)
+                .attr("text-anchor", "middle")
+                .text(d => d.id)
+                .attr("fill", "white");
+            
+            // 更新模拟
+            simulation.on("tick", () => {
+                link
+                    .attr("x1", d => d.source.x)
+                    .attr("y1", d => d.source.y)
+                    .attr("x2", d => d.target.x)
+                    .attr("y2", d => d.target.y);
+                
+                node.attr("transform", d => `translate(${d.x},${d.y})`);
+            });
+            
+            function dragstarted(event, d) {
+                if (!event.active) simulation.alphaTarget(0.3).restart();
+                d.fx = d.x;
+                d.fy = d.y;
+            }
+            
+            function dragged(event, d) {
+                d.fx = event.x;
+                d.fy = event.y;
+            }
+            
+            function dragended(event, d) {
+                if (!event.active) simulation.alphaTarget(0);
+                d.fx = null;
+                d.fy = null;
+            }
+        });
+    </script>
+</body>
+</html>
